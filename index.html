@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>中国五大战区 · 产业分布地图</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #eef2f7;
+    font-family: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", Helvetica, Arial, sans-serif;
+  }
+  #main { width: 100%; height: 100%; }
+
+  /* ===== 右侧面板 ===== */
+  #panel {
+    position: fixed;
+    top: 92px;
+    right: 24px;
+    width: 252px;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    padding: 16px 18px;
+    background: rgba(255, 255, 255, 0.95);
+    border-radius: 12px;
+    box-shadow: 0 8px 26px rgba(31, 45, 61, 0.14);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    font-size: 13px;
+    color: #2c3e50;
+    user-select: none;
+    transition: opacity 0.2s ease;
+  }
+  #panel::-webkit-scrollbar { width: 5px; }
+  #panel::-webkit-scrollbar-thumb { background: #d3dce6; border-radius: 4px; }
+
+  #panel .panel-title {
+    font-size: 15px; font-weight: 700; color: #1f2d3d;
+    margin-bottom: 10px; padding-bottom: 8px;
+    border-bottom: 1px solid #e8edf3; letter-spacing: 0.5px;
+  }
+  #panel .legend-item { padding: 7px 0; border-bottom: 1px dashed #eef2f7; }
+  #panel .legend-item:last-child { border-bottom: none; }
+  #panel .legend-row { display: flex; align-items: center; line-height: 18px; }
+  #panel .swatch {
+    width: 12px; height: 12px; border-radius: 3px; margin-right: 8px;
+    flex: 0 0 auto; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06);
+  }
+  #panel .legend-name { font-weight: 600; flex: 1 1 auto; }
+  #panel .legend-count { font-weight: 700; font-size: 13px; }
+  #panel .legend-provinces {
+    margin: 3px 0 0 20px; font-size: 11.5px; line-height: 1.55; color: #8494a8;
+  }
+  #panel .panel-tip {
+    margin-top: 10px; padding-top: 9px; border-top: 1px solid #e8edf3;
+    font-size: 11.5px; color: #8494a8; line-height: 1.6;
+  }
+  #panel .panel-tip b { color: #1f2d3d; }
+
+  /* ===== 省份详情 ===== */
+  .detail-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .detail-name { font-size: 18px; font-weight: 700; color: #1f2d3d; }
+  .detail-badge {
+    font-size: 11px; color: #fff; padding: 3px 10px; border-radius: 10px;
+    font-weight: 600; letter-spacing: 0.5px;
+  }
+  .detail-sub {
+    font-size: 11.5px; color: #9aa7b8; margin-bottom: 2px;
+  }
+  .detail-section-title {
+    font-size: 11px; color: #9aa7b8; margin: 12px 0 6px; letter-spacing: 1px;
+  }
+  .tag-list { display: flex; flex-wrap: wrap; margin: 0 -3px; }
+  .tag {
+    display: inline-block; padding: 3px 9px; margin: 3px;
+    border-radius: 11px; font-size: 12px; line-height: 16px; font-weight: 500;
+  }
+  .highlight-list { margin: 0; padding: 0; }
+  .highlight-list li {
+    list-style: none; font-size: 12.5px; color: #3d4f63;
+    line-height: 1.7; padding-left: 14px; position: relative;
+  }
+  .highlight-list li::before {
+    content: '·'; position: absolute; left: 3px; color: #b0bccb; font-weight: 700;
+  }
+  .back-btn {
+    margin-top: 16px; width: 100%; padding: 8px 0;
+    border: 1px solid #dbe3ec; background: #f7f9fc; color: #5a6b80;
+    border-radius: 8px; font-size: 12.5px; cursor: pointer;
+    font-family: inherit; transition: background 0.18s;
+  }
+  .back-btn:hover { background: #eef3f9; }
+
+  @media (max-width: 780px) {
+    #panel {
+      left: 12px; right: 12px; top: auto; bottom: 12px;
+      width: auto; max-height: 40vh;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="main"></div>
+
+<div id="panel">
+  <div class="panel-title" id="panelTitle">五大战区 · 省份统计</div>
+  <div id="panelBody"></div>
+  <div class="panel-tip" id="panelTip">
+    合计 <b>31</b> 个省级行政区　|　港澳台未纳入战区统计<br>
+    <span style="color:#c0392b;">点击地图省份</span> 查看该省主流产业
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script>
+  if (!window.echarts) {
+    document.write('<script src="https://unpkg.com/echarts@5.5.0/dist/echarts.min.js"><\/script>');
+  }
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+   * 1. 五大战区配置（省份 + 颜色）
+   * ========================================================= */
+  var THEATERS = [
+    { name: '东部战区', color: '#C0392B', provinces: ['上海', '江苏', '浙江', '安徽', '福建', '江西'] },
+    { name: '南部战区', color: '#E8A33D', provinces: ['湖南', '广东', '广西', '海南', '云南', '贵州'] },
+    { name: '西部战区', color: '#2E86AB', provinces: ['重庆', '四川', '西藏', '甘肃', '青海', '宁夏', '新疆'] },
+    { name: '北部战区', color: '#1B7F5A', provinces: ['辽宁', '吉林', '黑龙江', '山东', '内蒙古'] },
+    { name: '中部战区', color: '#7B4FA8', provinces: ['北京', '天津', '河北', '山西', '河南', '湖北', '陕西'] }
+  ];
+
+  /* =========================================================
+   * 2. 各省主流产业数据（industries 产业标签 / highlights 代表企业·地标）
+   * ========================================================= */
+  var INDUSTRY_DATA = {
+    /* ---------- 东部战区 ---------- */
+    '上海': { industries: ['金融', '集成电路', '生物医药', '人工智能', '汽车制造'],
+              highlights: ['上交所 / 陆家嘴金融城', '中芯国际', '特斯拉超级工厂'] },
+    '江苏': { industries: ['电子信息', '高端装备', '新能源', '集成电路', '生物医药'],
+              highlights: ['苏州工业园', '无锡华虹半导体', '常州理想汽车'] },
+    '浙江': { industries: ['数字经济', '电子商务', '民营经济', '汽车零部件', '纺织服装'],
+              highlights: ['阿里巴巴', '吉利汽车', '义乌小商品城'] },
+    '安徽': { industries: ['新能源汽车', '集成电路', '量子科技', '家电制造'],
+              highlights: ['蔚来汽车', '长鑫存储', '京东方合肥基地'] },
+    '福建': { industries: ['电子信息', '纺织服装', '制鞋', '动力电池', '海洋经济'],
+              highlights: ['宁德时代', '安踏 / 特步', '厦门天马微电子'] },
+    '江西': { industries: ['稀土', '锂电新能源', '航空制造', '有色金属', '光伏'],
+              highlights: ['赣州稀土', '宜春锂电基地', '南昌航空城'] },
+
+    /* ---------- 南部战区 ---------- */
+    '湖南': { industries: ['工程机械', '轨道交通', '文化传媒', '新材料'],
+              highlights: ['三一重工 / 中联重科', '中车株洲', '芒果TV'] },
+    '广东': { industries: ['电子信息', '家电', '新能源汽车', '互联网', '无人机', '民营经济'],
+              highlights: ['华为 / 腾讯', '比亚迪', '大疆创新'] },
+    '广西': { industries: ['汽车制造', '制糖', '有色金属', '食品加工'],
+              highlights: ['柳州五菱', '玉柴机器', '广西糖业'] },
+    '海南': { industries: ['旅游业', '自由贸易港', '热带农业', '航天产业'],
+              highlights: ['文昌航天发射场', '三亚国际旅游岛', '海南自贸港'] },
+    '云南': { industries: ['有色金属', '烟草', '旅游', '生物医药', '绿色能源'],
+              highlights: ['云南白药', '昆明有色冶金', '普洱茶产业'] },
+    '贵州': { industries: ['大数据', '白酒', '航空航天', '能源'],
+              highlights: ['贵阳大数据中心', '茅台', '中国天眼FAST'] },
+
+    /* ---------- 西部战区 ---------- */
+    '重庆': { industries: ['汽车制造', '电子信息', '摩托车', '装备制造'],
+              highlights: ['长安汽车', '重庆笔电基地', '京东方重庆'] },
+    '四川': { industries: ['电子信息', '航空航天', '白酒', '装备制造'],
+              highlights: ['成飞', '京东方成都', '五粮液 / 泸州老窖'] },
+    '西藏': { industries: ['旅游', '藏药', '清洁能源', '特色农牧'],
+              highlights: ['布达拉宫旅游', '藏药产业', '高原光伏电站'] },
+    '甘肃': { industries: ['有色金属', '石油化工', '新能源', '装备制造'],
+              highlights: ['金川集团', '兰州石化', '酒泉风电基地'] },
+    '青海': { industries: ['盐湖化工', '清洁能源', '锂电材料', '特色农牧'],
+              highlights: ['察尔汗盐湖', '青海光伏产业园', '柴达木盆地'] },
+    '宁夏': { industries: ['煤化工', '葡萄酒', '新材料（单晶硅）', '枸杞'],
+              highlights: ['隆基单晶硅', '贺兰山东麓葡萄酒', '宁东能源化工'] },
+    '新疆': { industries: ['油气能源', '棉花纺织', '瓜果', '有色金属'],
+              highlights: ['塔里木油田', '新疆棉花产业', '准东煤电基地'] },
+
+    /* ---------- 北部战区 ---------- */
+    '辽宁': { industries: ['装备制造', '石油化工', '冶金', '航空航天'],
+              highlights: ['沈飞集团', '大连船舶重工', '鞍钢'] },
+    '吉林': { industries: ['汽车', '轨道客车', '农业', '生物医药'],
+              highlights: ['一汽集团', '中车长客', '吉林大米'] },
+    '黑龙江': { industries: ['农业', '石油', '装备制造', '食品加工'],
+              highlights: ['大庆油田', '哈电集团', '北大荒农垦'] },
+    '山东': { industries: ['化工', '装备制造', '家电', '农业', '海洋经济'],
+              highlights: ['海尔 / 海信', '潍柴动力', '寿光蔬菜'] },
+    '内蒙古': { industries: ['能源', '稀土', '乳业', '冶金'],
+              highlights: ['包头稀土', '伊利 / 蒙牛', '鄂尔多斯煤电'] },
+
+    /* ---------- 中部战区 ---------- */
+    '北京': { industries: ['科技创新', '金融', '互联网', '人工智能', '生物医药'],
+              highlights: ['中关村科学城', '字节跳动 / 百度', '北京证券交易所'] },
+    '天津': { industries: ['航空航天', '石油化工', '港口物流', '装备制造'],
+              highlights: ['空客A320总装线', '天津港', '中新天津生态城'] },
+    '河北': { industries: ['钢铁', '装备制造', '化工', '新能源'],
+              highlights: ['唐山钢铁', '英利光伏', '雄安新区'] },
+    '山西': { industries: ['煤炭', '煤化工', '电力', '新材料'],
+              highlights: ['大同煤业', '太钢不锈', '晋能控股'] },
+    '河南': { industries: ['农业', '食品加工', '装备制造', '电子信息'],
+              highlights: ['双汇 / 三全', '宇通客车', '郑州富士康'] },
+    '湖北': { industries: ['光电子', '汽车', '生物医药', '装备制造'],
+              highlights: ['武汉光谷', '东风汽车', '长江存储'] },
+    '陕西': { industries: ['航空航天', '电子信息', '能源化工', '汽车制造'],
+              highlights: ['西安阎良航空基地 / 西飞', '比亚迪西安基地', '隆基绿能 / 延长石油'] }
+  };
+
+  /* =========================================================
+   * 3. 地图名称 → 短名称 映射
+   * ========================================================= */
+  var SHORT_NAME = {
+    '北京市': '北京', '天津市': '天津', '河北省': '河北', '山西省': '山西',
+    '内蒙古自治区': '内蒙古', '辽宁省': '辽宁', '吉林省': '吉林',
+    '黑龙江省': '黑龙江', '上海市': '上海', '江苏省': '江苏',
+    '浙江省': '浙江', '安徽省': '安徽', '福建省': '福建', '江西省': '江西',
+    '山东省': '山东', '河南省': '河南', '湖北省': '湖北', '湖南省': '湖南',
+    '广东省': '广东', '广西壮族自治区': '广西', '海南省': '海南',
+    '重庆市': '重庆', '四川省': '四川', '贵州省': '贵州', '云南省': '云南',
+    '西藏自治区': '西藏', '陕西省': '陕西', '甘肃省': '甘肃',
+    '青海省': '青海', '宁夏回族自治区': '宁夏',
+    '新疆维吾尔自治区': '新疆', '台湾省': '台湾',
+    '香港特别行政区': '香港', '澳门特别行政区': '澳门'
+  };
+
+  /* =========================================================
+   * 4. 工具函数
+   * ========================================================= */
+  var provinceToTheater = {};
+  THEATERS.forEach(function (t) {
+    t.provinces.forEach(function (p) { provinceToTheater[p] = t; });
+  });
+
+  function hexToRgba(hex, a) {
+    var c = hex.replace('#', '');
+    return 'rgba(' + parseInt(c.substring(0, 2), 16) + ',' +
+                    parseInt(c.substring(2, 4), 16) + ',' +
+                    parseInt(c.substring(4, 6), 16) + ',' + a + ')';
+  }
+
+  function lighten(hex, ratio) {
+    var c = hex.replace('#', '');
+    var r = parseInt(c.substring(0, 2), 16);
+    var g = parseInt(c.substring(2, 4), 16);
+    var b = parseInt(c.substring(4, 6), 16);
+    function mix(v) { return Math.round(v + (255 - v) * ratio); }
+    return 'rgb(' + mix(r) + ',' + mix(g) + ',' + mix(b) + ')';
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (m) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m];
+    });
+  }
+
+  /* =========================================================
+   * 5. 右侧面板：总览 / 省份详情
+   * ========================================================= */
+  var panelTitleEl = document.getElementById('panelTitle');
+  var panelBodyEl  = document.getElementById('panelBody');
+  var panelTipEl   = document.getElementById('panelTip');
+
+  function renderOverview() {
+    panelTitleEl.textContent = '五大战区 · 省份统计';
+
+    panelBodyEl.innerHTML = THEATERS.map(function (t) {
+      return (
+        '<div class="legend-item">' +
+          '<div class="legend-row">' +
+            '<span class="swatch" style="background:' + t.color + '"></span>' +
+            '<span class="legend-name">' + t.name + '</span>' +
+            '<span class="legend-count" style="color:' + t.color + '">' + t.provinces.length + ' 个</span>' +
+          '</div>' +
+          '<div class="legend-provinces">' + t.provinces.join('、') + '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    panelTipEl.innerHTML =
+      '合计 <b>31</b> 个省级行政区　|　港澳台未纳入战区统计<br>' +
+      '<span style="color:#c0392b;">点击地图省份</span> 查看该省主流产业';
+  }
+
+  function renderDetail(name) {
+    var t = provinceToTheater[name];
+    var ind = INDUSTRY_DATA[name];
+
+    if (!t || !ind) {
+      panelTitleEl.textContent = '省份详情';
+      panelBodyEl.innerHTML =
+        '<div class="detail-head"><span class="detail-name">' + esc(name) + '</span></div>' +
+        '<div class="detail-sub">未纳入五大战区省份产业统计</div>' +
+        '<button class="back-btn" data-back="1">← 返回战区总览</button>';
+      panelTipEl.innerHTML = '港澳台地区暂未纳入战区产业统计';
+      bindBack();
+      return;
+    }
+
+    panelTitleEl.textContent = '省份产业详情';
+
+    var tags = ind.industries.map(function (x) {
+      return '<span class="tag" style="background:' + hexToRgba(t.color, 0.12) +
+             ';color:' + t.color + ';">' + esc(x) + '</span>';
+    }).join('');
+
+    var hls = ind.highlights.map(function (x) {
+      return '<li>' + esc(x) + '</li>';
+    }).join('');
+
+    panelBodyEl.innerHTML =
+      '<div class="detail-head">' +
+        '<span class="detail-name">' + esc(name) + '</span>' +
+        '<span class="detail-badge" style="background:' + t.color + '">' + t.name + '</span>' +
+      '</div>' +
+      '<div class="detail-sub">该战区共 ' + t.provinces.length + ' 个省级行政区</div>' +
+
+      '<div class="detail-section-title">主 流 产 业</div>' +
+      '<div class="tag-list">' + tags + '</div>' +
+
+      '<div class="detail-section-title">代 表 企 业 / 地 标</div>' +
+      '<ul class="highlight-list">' + hls + '</ul>' +
+
+      '<button class="back-btn" data-back="1">← 返回战区总览</button>';
+
+    panelTipEl.innerHTML = '提示：滚轮缩放、拖拽可漫游地图';
+
+    bindBack();
+  }
+
+  function bindBack() {
+    var btn = panelBodyEl.querySelector('[data-back]');
+    if (btn) {
+      btn.addEventListener('click', function () { renderOverview(); });
+    }
+  }
+
+  renderOverview();
+
+  /* =========================================================
+   * 6. tooltip 富文本
+   * ========================================================= */
+  function buildTooltip(name) {
+    var t = provinceToTheater[name];
+    var ind = INDUSTRY_DATA[name];
+
+    if (!t || !ind) {
+      return (
+        '<div style="min-width:160px;">' +
+          '<div style="font-weight:700;font-size:15px;color:#1f2d3d;">' + esc(name) + '</div>' +
+          '<div style="color:#8895a7;margin-top:5px;font-size:12.5px;">未纳入五大战区省份统计</div>' +
+        '</div>'
+      );
+    }
+
+    var tags = ind.industries.map(function (x) {
+      return '<span style="display:inline-block;padding:2px 8px;margin:3px 5px 0 0;' +
+             'border-radius:10px;background:' + hexToRgba(t.color, 0.12) + ';' +
+             'color:' + t.color + ';font-size:12px;line-height:17px;">' + esc(x) + '</span>';
+    }).join('');
+
+    var hls = ind.highlights.map(function (x) {
+      return '<div style="padding-left:11px;position:relative;line-height:1.65;">' +
+             '<span style="position:absolute;left:2px;color:#b0bccb;font-weight:700;">·</span>' +
+             esc(x) + '</div>';
+    }).join('');
+
+    return (
+      '<div style="min-width:210px;max-width:290px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+          '<span style="font-weight:700;font-size:16px;color:#1f2d3d;">' + esc(name) + '</span>' +
+          '<span style="font-size:11px;color:#fff;background:' + t.color +
+            ';padding:2px 9px;border-radius:10px;">' + t.name + '</span>' +
+        '</div>' +
+        '<div style="font-size:11px;color:#9aa7b8;margin-bottom:2px;letter-spacing:1px;">主流产业</div>' +
+        '<div style="margin-bottom:2px;">' + tags + '</div>' +
+        '<div style="font-size:11px;color:#9aa7b8;margin:9px 0 4px;letter-spacing:1px;">代表企业 / 地标</div>' +
+        '<div style="font-size:12.5px;color:#3d4f63;">' + hls + '</div>' +
+      '</div>'
+    );
+  }
+
+  /* =========================================================
+   * 7. 地图数据加载
+   * ========================================================= */
+  var GEO_URLS = [
+    'https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json',
+    'https://cdn.jsdelivr.net/npm/echarts@4.9.0/map/json/china.json'
+  ];
+
+  function loadGeoJSON() {
+    var idx = 0;
+    function next() {
+      if (idx >= GEO_URLS.length) return Promise.reject(new Error('所有地图数据源均加载失败'));
+      var url = GEO_URLS[idx++];
+      return fetch(url)
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        })
+        .catch(function (err) {
+          console.warn('[地图数据] 加载失败：' + url, err);
+          return next();
+        });
+    }
+    return next();
+  }
+
+  /* =========================================================
+   * 8. 构建 series 数据
+   * ========================================================= */
+  function buildSeriesData() {
+    var data = [];
+
+    THEATERS.forEach(function (t) {
+      t.provinces.forEach(function (name) {
+        data.push({
+          name: name,
+          value: 1,
+          itemStyle: {
+            areaColor: t.color,
+            borderColor: '#ffffff',
+            borderWidth: 1
+          },
+          emphasis: {
+            itemStyle: {
+              areaColor: lighten(t.color, 0.34),
+              borderColor: '#ffffff',
+              borderWidth: 1.8
+            }
+          }
+        });
+      });
+    });
+
+    // 港澳台：灰显，不计入战区统计
+    ['台湾', '香港', '澳门'].forEach(function (name) {
+      data.push({
+        name: name,
+        value: 0,
+        itemStyle: { areaColor: '#dfe4ea', borderColor: '#ffffff', borderWidth: 1 },
+        emphasis: {
+          itemStyle: { areaColor: '#c8d0da', borderColor: '#ffffff', borderWidth: 1.8 }
+        }
+      });
+    });
+
+    return data;
+  }
+
+  /* =========================================================
+   * 9. 初始化
+   * ========================================================= */
+  var chartDom = document.getElementById('main');
+  var myChart = echarts.init(chartDom);
+
+  myChart.showLoading({
+    text: '正在加载中国地图数据…',
+    color: '#C0392B',
+    textColor: '#2c3e50',
+    maskColor: 'rgba(238, 242, 247, 0.85)',
+    fontSize: 14
+  });
+
+  loadGeoJSON()
+    .then(function (geoJSON) {
+      (geoJSON.features || []).forEach(function (f) {
+        if (f.properties && f.properties.name) {
+          f.properties.name = SHORT_NAME[f.properties.name] || f.properties.name;
+        }
+      });
+      echarts.registerMap('china', geoJSON);
+      renderChart();
+      myChart.hideLoading();
+    })
+    .catch(function (err) {
+      console.error(err);
+      myChart.hideLoading();
+      chartDom.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:center;height:100%;' +
+        'color:#c0392b;font-size:16px;text-align:center;padding:24px;">' +
+        '地图数据加载失败，请检查网络后刷新页面重试。</div>';
+    });
+
+  function renderChart() {
+    var option = {
+      backgroundColor: '#eef2f7',
+
+      title: {
+        text: '中国五大战区 · 产业分布地图',
+        subtext: '东部 · 南部 · 西部 · 北部 · 中部　|　悬停或点击省份查看主流产业',
+        left: 'center',
+        top: 16,
+        textStyle: { fontSize: 24, fontWeight: 700, color: '#1f2d3d', letterSpacing: 1 },
+        subtextStyle: { fontSize: 13, color: '#7a8699', lineHeight: 26 }
+      },
+
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: 'rgba(255, 255, 255, 0.98)',
+        borderColor: '#d6dee7',
+        borderWidth: 1,
+        padding: [11, 14],
+        extraCssText: 'box-shadow: 0 6px 22px rgba(31,45,61,0.18); border-radius: 10px;',
+        textStyle: { color: '#2c3e50', fontSize: 13 },
+        formatter: function (params) {
+          return buildTooltip(params.name);
+        }
+      },
+
+      series: [
+        {
+          name: '五大战区产业分布',
+          type: 'map',
+          map: 'china',
+          roam: true,
+          zoom: 1.08,
+          scaleLimit: { min: 0.8, max: 10 },
+          selectedMode: false,
+          layoutCenter: ['47%', '52%'],
+          layoutSize: '90%',
+
+          label: {
+            show: true,
+            fontSize: 10,
+            color: '#2c3e50',
+            formatter: function (p) { return p.name; }
+          },
+
+          itemStyle: {
+            areaColor: '#e4eaf1',
+            borderColor: '#ffffff',
+            borderWidth: 1
+          },
+
+          emphasis: {
+            label: {
+              show: true,
+              fontSize: 11,
+              fontWeight: 'bold',
+              color: '#1f2d3d'
+            },
+            itemStyle: {
+              areaColor: '#cbd6e2',
+              borderColor: '#ffffff',
+              borderWidth: 1.8,
+              shadowBlur: 12,
+              shadowColor: 'rgba(31, 45, 61, 0.28)'
+            }
+          },
+
+          data: buildSeriesData()
+        }
+      ]
+    };
+
+    myChart.setOption(option);
+
+    // 点击省份 → 右侧面板显示产业详情
+    myChart.on('click', function (params) {
+      if (params.componentType === 'series' && params.name) {
+        renderDetail(params.name);
+      }
+    });
+  }
+
+  /* =========================================================
+   * 10. 自适应
+   * ========================================================= */
+  window.addEventListener('resize', function () { myChart.resize(); });
+
+})();
+</script>
+</body>
+</html>
